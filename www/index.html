@@ -1,0 +1,272 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<meta name="theme-color" content="#0f172a">
+<meta name="mobile-web-app-capable" content="yes">
+<title>التحكم بخزانات العلف عن بُعد (MQTT)</title>
+<script src="https://unpkg.com/mqtt/dist/mqtt.min.js"></script>
+<style>
+  :root{--bg:#0f172a;--s:#1e293b;--s2:#263348;--bd:#334155;--t:#f8fafc;--m:#94a3b8;--g:#10b981;--b:#3b82f6;--a:#f59e0b;--r:#ef4444}
+  *{box-sizing:border-box;font-family:system-ui,-apple-system,Segoe UI,sans-serif;-webkit-tap-highlight-color:transparent}
+  body{margin:0 auto;max-width:680px;background:var(--bg);color:var(--t);padding:12px 12px 76px}
+  header,.c{background:var(--s);border:1px solid var(--bd);border-radius:14px;padding:13px;margin-bottom:12px}
+  header{display:flex;justify-content:space-between;align-items:center;gap:10px}
+  h1{margin:0;font-size:1.1rem}
+  h2{margin:0 0 11px;font-size:.98rem;display:flex;justify-content:space-between;align-items:center}
+  .clk{font-size:1.3rem;font-weight:700;color:var(--g);direction:ltr;text-align:left}
+  .dt{font-size:.75rem;color:var(--m);direction:ltr;text-align:left}
+  .nav{position:fixed;bottom:0;left:0;right:0;background:var(--s);border-top:1px solid var(--bd);display:grid;grid-template-columns:repeat(5,1fr);padding:6px 6px 8px;gap:4px;z-index:20;max-width:680px;margin:auto}
+  .tab{border:0;background:transparent;color:var(--m);padding:8px 2px;border-radius:9px;font-weight:700;font-size:.76rem;cursor:pointer}
+  .tab.on{background:var(--g);color:#042f2e}
+  .p{display:none}.p.on{display:block}
+  .g2{display:grid;grid-template-columns:1fr 1fr;gap:9px}@media(max-width:460px){.g2{grid-template-columns:1fr}}
+  .bx{background:var(--s2);border:1px solid var(--bd);border-radius:11px;padding:11px;margin-bottom:9px}
+  .row{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px}
+  .bg{padding:3px 9px;border-radius:99px;font-size:.75rem;font-weight:700;background:#334155}
+  .bg.run{background:#064e3b;color:#34d399}.bg.err{background:#7f1d1d;color:#fca5a5}
+  .mt{font-size:.78rem;color:var(--m);display:flex;justify-content:space-between}
+  button{border:0;border-radius:10px;padding:10px 12px;font-size:.85rem;font-weight:700;cursor:pointer;color:#fff;background:var(--b);flex:1;min-width:90px}
+  .pri{background:var(--g);color:#042f2e}.warn{background:var(--a);color:#1c1917}.red{background:var(--r)}.sec{background:#475569}
+  button:active{transform:scale(.97)}
+  label{font-size:.82rem;color:#cbd5e1;display:inline-flex;align-items:center;gap:6px}
+  input[type=number],input[type=time],input[type=text],input[type=password],select{background:#0f172a;color:#fff;border:1px solid var(--bd);border-radius:8px;padding:7px 9px;font-size:.88rem}
+  input[type=range]{width:100%;accent-color:var(--g)}
+  input[type=checkbox]{width:18px;height:18px;accent-color:var(--g)}
+  .ev{font-size:.82rem;color:#93c5fd;background:rgba(59,130,246,.12);border:1px solid rgba(59,130,246,.3);padding:8px 11px;border-radius:10px;margin-bottom:11px;display:flex;justify-content:space-between;gap:8px}
+  #ts{position:fixed;top:14px;left:50%;transform:translateX(-50%);background:var(--g);color:#042f2e;padding:9px 18px;border-radius:99px;font-weight:700;font-size:.84rem;display:none;z-index:99;box-shadow:0 8px 20px rgba(0,0,0,.4)}
+</style>
+</head>
+<body>
+  <header>
+    <div>
+      <h1>خزانات العلف عن بُعد</h1>
+      <small id="connLbl" style="color:var(--a)">غير متصل بـ Mosquitto</small>
+    </div>
+    <div>
+      <div id="rt" class="clk">--:--:--</div>
+      <div id="rd" class="dt">----/--/--</div>
+    </div>
+  </header>
+
+  <div class="ev">
+    <span id="ev">افتح تبويب "الاتصال" لإدخال بيانات Mosquitto</span>
+    <span style="white-space:nowrap">اليوم: <b id="cy">0</b></span>
+  </div>
+
+  <!-- 1. الرئيسية -->
+  <div id="d" class="p on">
+    <div class="c">
+      <h2>حالة البوابات <span id="devOn" class="bg err">الجهاز غير متصل</span></h2>
+      <div class="g2">
+        <div class="bx">
+          <div class="row"><b>خزان العلف 1</b><span id="s1" class="bg">--</span></div>
+          <div class="mt"><span>الإنكودر: <b id="e1">0</b>/<span id="t1">50</span></span><span id="ipLbl">--</span></div>
+        </div>
+        <div class="bx">
+          <div class="row"><b>خزان العلف 2</b><span id="s2" class="bg">--</span></div>
+          <div class="mt"><span>الإنكودر: <b id="e2">0</b>/<span id="t2">50</span></span><span id="sn2">--</span></div>
+        </div>
+      </div>
+    </div>
+    <div class="c">
+      <h2>التشغيل السريع عن بُعد</h2>
+      <div class="row"><button class="pri" onclick="cmd('test:both','بدأت دورة التغذية الكاملة')">تغذية كاملة (1 ثم 2)</button><button class="red" onclick="cmd('stop','تم الإيقاف الطارئ')">إيقاف طارئ</button></div>
+      <div class="row"><button class="sec" onclick="cmd('test:1','تجربة خزان 1')">تجربة خزان 1</button><button class="sec" onclick="cmd('test:2','تجربة خزان 2')">تجربة خزان 2</button></div>
+      <div class="row" style="margin:0"><button class="warn" onclick="cmd('home:1','تصفير صدّادة 1')">تصفير صدّادة 1</button><button class="warn" onclick="cmd('home:2','تصفير صدّادة 2')">تصفير صدّادة 2</button><button onclick="syncTime()">مزامنة الوقت</button></div>
+    </div>
+  </div>
+
+  <!-- 2. المواعيد -->
+  <div id="m" class="p">
+    <div class="c">
+      <h2>الوجبات اليومية الثلاث</h2>
+      <div id="mb"></div>
+      <button class="pri" style="width:100%" onclick="saveMeals()">حفظ المواعيد وإرسالها للجهاز</button>
+    </div>
+  </div>
+
+  <!-- 3. المعايرة -->
+  <div id="k" class="p">
+    <div class="c">
+      <h2>المعايرة عن بُعد</h2>
+      <div class="row">
+        <select id="uEnc"><option value="1">وضع الإنكودر (FG)</option><option value="0">وضع الزمن (ms)</option></select>
+        <label><input type="checkbox" id="aHm">معايرة صدّادة تلقائية</label>
+      </div>
+      <div class="row">
+        <label>زمن الصدّادة(ms):<input id="stM" type="number" min="80" max="1000" value="180" style="width:72px"></label>
+        <label>الدقة(±):<input id="tol" type="number" min="0" max="10" value="2" style="width:58px"></label>
+      </div>
+      <div class="g2">
+        <div class="bx">
+          <b>خزان 1 (<span id="l1">0</span> نبضة)</b>
+          <div class="row" style="margin-top:6px"><label>هدف الفتح:<input id="it1" type="number" min="5" max="50000" value="50" style="width:74px"></label></div>
+          <div class="row"><button class="warn" onclick="cmd('jog:1:open','فتح 1')">فتح</button><button class="warn" onclick="cmd('jog:1:close','إغلاق 1')">إغلاق</button><button class="red" onclick="cmd('stop','توقف')">قف</button></div>
+          <div class="row" style="margin:0"><button class="sec" onclick="cmd('cal:1:zero','تصفير 1')">صفر</button><button class="pri" onclick="cmd('cal:1:setopen','اعتماد فتح 1')">اعتماد</button></div>
+        </div>
+        <div class="bx">
+          <b>خزان 2 (<span id="l2">0</span> نبضة)</b>
+          <div class="row" style="margin-top:6px"><label>هدف الفتح:<input id="it2" type="number" min="5" max="50000" value="50" style="width:74px"></label></div>
+          <div class="row"><button class="warn" onclick="cmd('jog:2:open','فتح 2')">فتح</button><button class="warn" onclick="cmd('jog:2:close','إغلاق 2')">إغلاق</button><button class="red" onclick="cmd('stop','توقف')">قف</button></div>
+          <div class="row" style="margin:0"><button class="sec" onclick="cmd('cal:2:zero','تصفير 2')">صفر</button><button class="pri" onclick="cmd('cal:2:setopen','اعتماد فتح 2')">اعتماد</button></div>
+        </div>
+      </div>
+      <div class="g2">
+        <div class="bx"><b>زمن خزان 1 (ms)</b><div class="row" style="margin-top:6px"><label>فتح:<input id="o1m" type="number" min="20" max="15000" value="200" style="width:68px"></label><label>إغلاق:<input id="c1m" type="number" min="20" max="15000" value="220" style="width:68px"></label></div></div>
+        <div class="bx"><b>زمن خزان 2 (ms)</b><div class="row" style="margin-top:6px"><label>فتح:<input id="o2m" type="number" min="20" max="15000" value="200" style="width:68px"></label><label>إغلاق:<input id="c2m" type="number" min="20" max="15000" value="220" style="width:68px"></label></div></div>
+      </div>
+      <button class="pri" style="width:100%" onclick="saveCal()">حفظ المعايرة عن بُعد</button>
+    </div>
+  </div>
+
+  <!-- 4. المحركات -->
+  <div id="a" class="p">
+    <div class="c">
+      <h2>إعدادات المحركات</h2>
+      <div class="g2">
+        <div class="bx"><b>محرك 1 (<span id="vs1">80</span>%)</b><input id="sp1" type="range" min="30" max="100" value="80" oninput="vs1.textContent=this.value"><label style="display:flex"><input type="checkbox" id="p1i">عكس PWM</label><label style="display:flex"><input type="checkbox" id="d1i">عكس الاتجاه</label></div>
+        <div class="bx"><b>محرك 2 (<span id="vs2">80</span>%)</b><input id="sp2" type="range" min="30" max="100" value="80" oninput="vs2.textContent=this.value"><label style="display:flex"><input type="checkbox" id="p2i">عكس PWM</label><label style="display:flex"><input type="checkbox" id="d2i">عكس الاتجاه</label></div>
+      </div>
+      <div class="row"><label>مهلة(ث):<input id="to" type="number" min="3" max="120" value="12" style="width:66px"></label><label>عكس(ms):<input id="dm" type="number" min="100" max="2000" value="350" style="width:72px"></label><label><input type="checkbox" id="lm">حساس 33</label></div>
+      <button class="pri" style="width:100%" onclick="saveMotor()">حفظ وإرسال للجهاز</button>
+    </div>
+  </div>
+
+  <!-- 5. اتصال Mosquitto -->
+  <div id="c" class="p">
+    <div class="c">
+      <h2>إعدادات وسيط Mosquitto (WebSockets)</h2>
+      <div class="bx">
+        <div class="row"><label>البروتوكول:</label><select id="proto"><option value="ws">ws:// (بدون SSL - منفذ 9001)</option><option value="wss">wss:// (آمن SSL)</option></select></div>
+        <div class="row"><label>العنوان (IP/Domain):</label><input id="host" type="text" value="mqtt.nexusnature.com" placeholder="mqtt.nexusnature.com" style="width:60%;direction:ltr"></div>
+        <div class="row"><label>منفذ WebSocket:</label><input id="port" type="number" value="9001" style="width:110px;direction:ltr"></div>
+        <div class="row"><label>اسم المستخدم:</label><input id="user" type="text" value="BYnxGAJ" placeholder="BYnxGAJ" style="width:60%;direction:ltr"></div>
+        <div class="row"><label>كلمة المرور:</label><input id="pass" type="password" placeholder="أدخل كلمة مرور Mosquitto" style="width:60%;direction:ltr"></div>
+        <div class="row" style="margin:0"><label>بادئة المواضيع:</label><input id="pfx" type="text" value="feedhopper" style="width:60%;direction:ltr"></div>
+      </div>
+      <button class="pri" style="width:100%" onclick="saveAndConnect()">حفظ والاتصال بـ Mosquitto</button>
+    </div>
+  </div>
+
+  <nav class="nav">
+    <button class="tab on" onclick="st('d',this)">الرئيسية</button>
+    <button class="tab" onclick="st('m',this)">المواعيد</button>
+    <button class="tab" onclick="st('k',this)">المعايرة</button>
+    <button class="tab" onclick="st('a',this)">المحركات</button>
+    <button class="tab" onclick="st('c',this)">الاتصال</button>
+  </nav>
+  <div id="ts"></div>
+
+<script>
+const S=['مغلق','يفتح','ينزل علف','يغلق','فتح يدوي','إغلاق يدوي','خطأ','معايرة','تثبيت','تصحيح'],$=i=>document.getElementById(i);
+let client=null, pfx='feedhopper';
+
+function tt(m,e){let t=$('ts');t.textContent=m;t.style.background=e?'#ef4444':'#10b981';t.style.color=e?'#fff':'#042f2e';t.style.display='block';clearTimeout(window._t);window._t=setTimeout(()=>t.style.display='none',2400);}
+function st(id,b){document.querySelectorAll('.p').forEach(x=>x.classList.remove('on'));document.querySelectorAll('.tab').forEach(x=>x.classList.remove('on'));$(id).classList.add('on');b.classList.add('on');}
+function bc(v){return (v>=1&&v<=5)||v>=7?'bg run':v==6?'bg err':'bg';}
+
+function renderMeals(list){
+  let h='';
+  list.forEach((m,i)=>{
+    let tm=String(m.h).padStart(2,'0')+':'+String(m.m).padStart(2,'0');
+    h+=`<div class="bx"><div class="row"><label><input type="checkbox" id="en${i}" ${m.en?'checked':''}><b>الوجبة ${i+1}</b></label><input type="time" id="tm${i}" value="${tm}"></div>
+    <div class="g2"><label>فتح 1 (ث):<input id="d1_${i}" type="number" value="${m.d1}" style="width:66px"></label><label><input type="checkbox" id="r2_${i}" ${m.r2?'checked':''}>تشغيل خزان 2</label></div>
+    <div class="g2" style="margin-top:6px"><label>فاصل (ث):<input id="dl_${i}" type="number" value="${m.dl}" style="width:66px"></label><label>فتح 2 (ث):<input id="d2_${i}" type="number" value="${m.d2}" style="width:66px"></label></div></div>`;
+  });
+  $('mb').innerHTML=h;
+}
+
+function applyConfig(d){
+  if(d.meals) renderMeals(d.meals);
+  $('uEnc').value=d.uEnc?'1':'0';$('aHm').checked=!!d.aHm;$('stM').value=d.stM||180;$('tol').value=d.tol??2;
+  $('o1m').value=d.o1m||200;$('c1m').value=d.c1m||220;$('o2m').value=d.o2m||200;$('c2m').value=d.c2m||220;
+  $('it1').value=d.h1Tgt||50;$('it2').value=d.h2Tgt||50;
+  $('sp1').value=d.spd1||80;$('vs1').textContent=d.spd1||80;$('sp2').value=d.spd2||80;$('vs2').textContent=d.spd2||80;
+  $('p1i').checked=!!d.h1PwmInv;$('d1i').checked=!!d.h1DirInv;$('p2i').checked=!!d.h2PwmInv;$('d2i').checked=!!d.h2DirInv;
+  $('lm').checked=!!d.useLim;$('to').value=d.mvTo||12;$('dm').value=d.dtMs||350;
+}
+
+function applyStatus(d){
+  $('rt').textContent=d.time||'--:--:--';$('rd').textContent=d.date||'----/--/--';
+  $('ev').textContent=d.evt||'--';$('cy').textContent=d.cyc??0;$('ipLbl').textContent=d.ip||'';
+  $('s1').textContent=S[d.h1St]||d.h1St;$('s1').className=bc(d.h1St);$('e1').textContent=d.h1Enc;$('t1').textContent=d.h1Tgt;$('l1').textContent=d.h1Enc;
+  $('s2').textContent=S[d.h2St]||d.h2St;$('s2').className=bc(d.h2St);$('e2').textContent=d.h2Enc;$('t2').textContent=d.h2Tgt;$('l2').textContent=d.h2Enc;
+  $('sn2').textContent=d.h2Seen<0?'غير متصل':(d.h2Seen<=12?'متصل':'منقطع '+d.h2Seen+'ث');
+}
+
+function pub(sub, payload, msg){
+  if(!client || !client.connected){ tt('غير متصل بـ Mosquitto', true); return; }
+  client.publish(pfx+'/'+sub, payload);
+  if(msg) tt(msg, false);
+}
+function cmd(c,m){ pub('cmd', c, m); }
+function syncTime(){ let n=new Date(); cmd(`sync_time:${n.getFullYear()},${n.getMonth()+1},${n.getDate()},${n.getHours()},${n.getMinutes()},${n.getSeconds()}`,'تمت مزامنة الوقت'); }
+function saveMeals(){
+  let p=[];
+  for(let i=0;i<3;i++){
+    let t=$('tm'+i).value.split(':');
+    p.push(`en${i}=${$('en'+i).checked?1:0}&h${i}=${+t[0]||0}&m${i}=${+t[1]||0}&d1_${i}=${$('d1_'+i).value}&r2_${i}=${$('r2_'+i).checked?1:0}&dl_${i}=${$('dl_'+i).value}&d2_${i}=${$('d2_'+i).value}`);
+  }
+  pub('set_meals', p.join('&'), 'تم إرسال المواعيد');
+}
+function saveCal(){
+  pub('set_cal', `ue=${$('uEnc').value}&ah=${$('aHm').checked?1:0}&st=${$('stM').value}&tl=${$('tol').value}&o1=${$('o1m').value}&c1=${$('c1m').value}&o2=${$('o2m').value}&c2=${$('c2m').value}&h1=${$('it1').value}&h2=${$('it2').value}`, 'تم إرسال المعايرة');
+}
+function saveMotor(){
+  pub('set_motor', `s1=${$('sp1').value}&s2=${$('sp2').value}&p1=${$('p1i').checked?1:0}&d1=${$('d1i').checked?1:0}&p2=${$('p2i').checked?1:0}&d2=${$('d2i').checked?1:0}&lim=${$('lm').checked?1:0}&to=${$('to').value}&dt=${$('dm').value}`, 'تم إرسال إعدادات المحركات');
+}
+
+function connectMqtt(){
+  const cfg=JSON.parse(localStorage.getItem('fh_mqtt')||'{}');
+  if(!cfg.host){ return; }
+  pfx = cfg.pfx || 'feedhopper';
+  if(client) try{ client.end(true); }catch(e){}
+  const url = `${cfg.proto||'ws'}://${cfg.host}:${cfg.port||9001}`;
+  $('connLbl').textContent='جاري الاتصال بـ '+cfg.host+'...'; $('connLbl').style.color='#f59e0b';
+
+  const opts = { reconnectPeriod: 4000, connectTimeout: 8000 };
+  if(cfg.user){ opts.username = cfg.user; opts.password = cfg.pass || ''; }
+
+  client = mqtt.connect(url, opts);
+  client.on('connect', ()=>{
+    $('connLbl').textContent='متصل بـ Mosquitto ('+cfg.host+')'; $('connLbl').style.color='#10b981';
+    client.subscribe([pfx+'/status', pfx+'/config', pfx+'/online']);
+    client.publish(pfx+'/cmd', 'get_config');
+    tt('تم الاتصال بـ Mosquitto بنجاح', false);
+  });
+  client.on('error', ()=>{ $('connLbl').textContent='خطأ في الاتصال بـ Mosquitto'; $('connLbl').style.color='#ef4444'; });
+  client.on('offline', ()=>{ $('connLbl').textContent='انقطع الاتصال بـ Mosquitto'; $('connLbl').style.color='#f59e0b'; });
+  client.on('message', (tp, buf)=>{
+    const str = buf.toString();
+    if(tp===pfx+'/online'){
+      const on = str==='1';
+      $('devOn').textContent = on ? 'الجهاز متصل' : 'الجهاز غير متصل';
+      $('devOn').className = on ? 'bg run' : 'bg err';
+    } else if(tp===pfx+'/status'){ try{ applyStatus(JSON.parse(str)); }catch(e){} }
+    else if(tp===pfx+'/config'){ try{ applyConfig(JSON.parse(str)); }catch(e){} }
+  });
+}
+
+function saveAndConnect(){
+  const cfg={proto:$('proto').value, host:$('host').value.trim(), port:+$('port').value||9001, user:$('user').value.trim(), pass:$('pass').value, pfx:$('pfx').value.trim()||'feedhopper'};
+  localStorage.setItem('fh_mqtt', JSON.stringify(cfg));
+  connectMqtt();
+}
+
+(function init(){
+  renderMeals([{en:true,h:7,m:0,d1:10,r2:true,dl:2,d2:10},{en:false,h:13,m:0,d1:10,r2:true,dl:2,d2:10},{en:false,h:19,m:0,d1:10,r2:true,dl:2,d2:10}]);
+  const saved=JSON.parse(localStorage.getItem('fh_mqtt')||'null');
+  const cfg=saved||{proto:'ws',host:'mqtt.nexusnature.com',port:9001,user:'BYnxGAJ',pass:'',pfx:'feedhopper'};
+  if(cfg.proto) $('proto').value=cfg.proto;
+  if(cfg.host)  $('host').value=cfg.host;
+  if(cfg.port)  $('port').value=cfg.port;
+  if(cfg.user)  $('user').value=cfg.user;
+  if(cfg.pass)  $('pass').value=cfg.pass;
+  if(cfg.pfx)   $('pfx').value=cfg.pfx;
+  if(saved && saved.host) connectMqtt();
+})();
+</script>
+</body>
+</html>

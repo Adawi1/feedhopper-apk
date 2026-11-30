@@ -1,0 +1,9 @@
+{
+  "appId": "com.farm.feedhopper",
+  "appName": "خزانات العلف",
+  "webDir": "www",
+  "server": {
+    "androidScheme": "http",
+    "cleartext": true
+  }
+}
